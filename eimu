@@ -1,0 +1,90 @@
+-- Blox Fruits Mouse Cursor Aimbot (FOV Circle + Toggle Caps Lock) 2026 Xeno OK
+-- マウス中心にFOV円、敵入ったら自動吸い付き
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local LocalPlayer = Players.LocalPlayer
+local Mouse = LocalPlayer:GetMouse()
+local Camera = workspace.CurrentCamera
+
+-- 設定（ここいじってカスタム）
+getgenv().AimbotEnabled = false          -- 最初オフ
+getgenv().FOVRadius = 200                 -- FOV大きめ（150〜300推奨）
+getgenv().AimPart = "Head"                -- Head or HumanoidRootPart
+getgenv().Sensitivity = 0.15              -- 吸い付き速度（0.1〜0.3が自然）
+getgenv().TeamCheck = true                -- true=味方無視
+getgenv().AliveCheck = true               -- 死んでる敵無視
+
+-- FOV円描画（Drawing APIで画面に円）
+local FOVCircle = Drawing.new("Circle")
+FOVCircle.Thickness = 2
+FOVCircle.NumSides = 100                  -- 円滑らかに
+FOVCircle.Radius = getgenv().FOVRadius
+FOVCircle.Filled = false
+FOVCircle.Transparency = 1
+FOVCircle.Visible = true
+FOVCircle.Color = Color3.fromRGB(255, 100, 100)  -- 赤っぽい
+FOVCircle.Position = Vector2.new(Mouse.X, Mouse.Y + 36)  -- マウス位置（オフセット調整）
+
+-- トグル関数（Caps LockでON/OFF）
+local function ToggleAimbot()
+    getgenv().AimbotEnabled = not getgenv().AimbotEnabled
+    if getgenv().AimbotEnabled then
+        print("🔥 Aimbot ON - FOV: " .. getgenv().FOVRadius)
+        FOVCircle.Color = Color3.fromRGB(0, 255, 0)  -- ON時は緑
+    else
+        print("❌ Aimbot OFF")
+        FOVCircle.Color = Color3.fromRGB(255, 100, 100)  -- OFF時は赤
+    end
+end
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.KeyCode == Enum.KeyCode.CapsLock then
+        ToggleAimbot()
+    end
+end)
+
+-- 毎フレーム処理
+RunService.RenderStepped:Connect(function()
+    -- FOV円を常にマウスカーソル中心に追従
+    FOVCircle.Position = Vector2.new(Mouse.X, Mouse.Y + 36)  -- +36はマウスオフセット
+
+    if not getgenv().AimbotEnabled then return end
+
+    local Closest = nil
+    local ClosestDist = getgenv().FOVRadius
+
+    for _, player in pairs(Players:GetPlayers()) do
+        if player == LocalPlayer then continue end
+        if getgenv().TeamCheck and player.Team == LocalPlayer.Team then continue end
+
+        local char = player.Character
+        if not char then continue end
+        local part = char:FindFirstChild(getgenv().AimPart)
+        if not part then continue end
+
+        if getgenv().AliveCheck and (not char:FindFirstChild("Humanoid") or char.Humanoid.Health <= 0) then continue end
+
+        local screenPos, onScreen = Camera:WorldToViewportPoint(part.Position)
+        if not onScreen then continue end
+
+        local dist = (Vector2.new(screenPos.X, screenPos.Y) - Vector2.new(Mouse.X, Mouse.Y + 36)).Magnitude
+        if dist < ClosestDist then
+            ClosestDist = dist
+            Closest = part
+        end
+    end
+
+    if Closest then
+        -- マウスを敵に向かって滑らかに移動（mousemoverel）
+        local screenPos = Camera:WorldToViewportPoint(Closest.Position)
+        local deltaX = (screenPos.X - Mouse.X) * getgenv().Sensitivity
+        local deltaY = (screenPos.Y - (Mouse.Y + 36)) * getgenv().Sensitivity
+
+        mousemoverel(deltaX, deltaY)
+    end
+end)
+
+print("Mouse Aimbot Loaded! CapsLock で ON/OFF (FOV: " .. getgenv().FOVRadius .. ")")
